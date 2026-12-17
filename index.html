@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Làn Sóng Xanh 2026 - Live Vote Tracker</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --card-hover: #1a2642;
+      --border: #24324d;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #4ade80;
+      --red: #f87171;
+      --yellow: #facc15;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+      padding: 16px;
+    }
+
+    .container { max-width: 860px; margin: 0 auto; }
+
+    header { text-align: center; margin-bottom: 20px; }
+    header h1 {
+      font-size: 1.6rem;
+      background: linear-gradient(90deg, #38bdf8, #4ade80);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .live-dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .btn-refresh {
+      background: var(--card);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .btn-refresh:hover { background: var(--card-hover); }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .tab {
+      flex: 1;
+      min-width: 140px;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.92rem;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .tab.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 200px;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .btn-filter {
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .btn-filter.active {
+      border-color: var(--yellow);
+      color: var(--yellow);
+      background: rgba(250, 204, 21, 0.1);
+    }
+
+    /* Stats summary */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .stat-label { font-size: 0.75rem; color: var(--muted); }
+    .stat-value { font-size: 1.05rem; font-weight: 700; color: var(--accent); margin-top: 2px; }
+
+    /* Leaderboard */
+    .board { display: flex; flex-direction: column; gap: 8px; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 44px 48px 1fr auto;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      transition: background 0.2s, border-color 0.3s;
+    }
+    .row:hover { background: var(--card-hover); }
+    .row.pinned { border-color: rgba(250, 204, 21, 0.55); background: rgba(250, 204, 21, 0.05); }
+    .row.flash { animation: flashGreen 1.2s ease; }
+
+    @keyframes flashGreen {
+      0% { background: rgba(74, 222, 128, 0.28); }
+      100% { background: var(--card); }
+    }
+
+    .rank {
+      font-weight: 800;
+      font-size: 1.05rem;
+      text-align: center;
+      color: var(--muted);
+    }
+    .rank.top1 { color: #facc15; font-size: 1.25rem; }
+    .rank.top2 { color: #e2e8f0; font-size: 1.15rem; }
+    .rank.top3 { color: #fb923c; font-size: 1.15rem; }
+
+    .avatar {
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--border);
+      background: #1e293b;
+    }
+    .row.top1-row .avatar { border-color: #facc15; }
+
+    .info { min-width: 0; }
+    .name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .name {
+      font-weight: 700;
+      font-size: 0.98rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pin-btn {
+      background: none;
+      border: none;
+      color: #475569;
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+    .pin-btn.active { color: var(--yellow); }
+
+    .bar-wrap {
+      height: 5px;
+      background: #1e293b;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      border-radius: 99px;
+    }
+
+    .score-col { text-align: right; }
+    .points {
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--green);
+      font-variant-numeric: tabular-nums;
+    }
+    .delta {
+      display: inline-block;
+      margin-left: 4px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--yellow);
+      background: rgba(250, 204, 21, 0.14);
+      padding: 1px 6px;
+      border-radius: 99px;
+    }
+    .gaps {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .gap-up { color: var(--red); font-weight: 600; }
+
+    .empty, .error-box {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--muted);
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .error-box { color: var(--red); border-color: rgba(248, 113, 113, 0.4); }
+
+    @media (max-width: 540px) {
+      .row { grid-template-columns: 32px 40px 1fr auto; gap: 8px; padding: 10px; }
+      .avatar { width: 40px; height: 40px; }
+      .name { font-size: 0.9rem; }
+      .points { font-size: 0.95rem; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .stat-box:last-child { grid-column: span 2; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>LÀN SÓNG XANH 2026 • LIVE TRACKER</h1>
+      <div class="status-bar">
+        <span><span class="live-dot"></span> Cập nhật: <strong id="updated">--:--:--</strong></span>
+        <span>• Làm mới sau <strong id="countdown">15</strong>s</span>
+        <button class="btn-refresh" id="refreshBtn">↻ Làm mới ngay</button>
+      </div>
+    </header>
+
+    <div class="tabs" id="tabs"></div>
+
+    <div class="stats" id="stats">
+      <div class="stat-box">
+        <div class="stat-label">Tổng điểm bảng này</div>
+        <div class="stat-value" id="statTotal">-</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Khoảng cách #1 – #2</div>
+        <div class="stat-value" id="statGap12">-</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Tổng đề cử</div>
+        <div class="stat-value" id="statCount">-</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input type="text" id="searchInput" class="search-input" placeholder="Tìm tên nghệ sĩ..." />
+      <button id="pinFilterBtn" class="btn-filter">★ Đã ghim (0)</button>
+    </div>
+
+    <div id="board" class="board">
+      <div class="empty">Đang tải dữ liệu bình chọn...</div>
+    </div>
+  </div>
+
+  <script>
+    const REFRESH_INTERVAL = 15; // giây
+    const CATEGORY_NAMES = {
+      'EVENT_WigVk': 'Nam Ca Sĩ / Rapper',
+      'EVENT_jufqd': 'Nữ Ca Sĩ / Rapper'
+    };
+
+    let categories = [];
+    let activeEventId = null;
+    let prevPoints = {};      // Điểm ở lần cập nhật ngay trước đó
+    let startPoints = {};     // Điểm lúc mới mở trang
+    let lastDelta = {};       // Số điểm tăng ở lần gần nhất
+    let showPinnedOnly = false;
+    let countdown = REFRESH_INTERVAL;
+
+    let pinnedIds = new Set(JSON.parse(localStorage.getItem('lsx_pinned') || '[]'));
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function fmt(num) {
+      return Number(num || 0).toLocaleString('vi-VN');
+    }
+
+    function savePins() {
+      localStorage.setItem('lsx_pinned', JSON.stringify([...pinnedIds]));
+      updatePinButton();
+    }
+
+    function updatePinButton() {
+      const btn = document.getElementById('pinFilterBtn');
+      btn.textContent = `★ Đã ghim (${pinnedIds.size})`;
+      btn.classList.toggle('active', showPinnedOnly);
+    }
+
+    function togglePin(id) {
+      if (pinnedIds.has(id)) pinnedIds.delete(id);
+      else pinnedIds.add(id);
+      savePins();
+      renderBoard();
+    }
+
+    function renderTabs() {
+      const tabsEl = document.getElementById('tabs');
+      tabsEl.innerHTML = categories.map((cat, idx) => {
+        const label = CATEGORY_NAMES[cat.eventId] || `Hạng mục ${idx + 1}`;
+        const active = cat.eventId === activeEventId ? 'active' : '';
+        return `<button class="tab ${active}" onclick="selectTab('${cat.eventId}')">${escapeHtml(label)}</button>`;
+      }).join('');
+    }
+
+    window.selectTab = function(eventId) {
+      activeEventId = eventId;
+      renderTabs();
+      renderBoard();
+    };
+
+    window.togglePin = togglePin;
+
+    function renderBoard(changedIds = new Set()) {
+      const cat = categories.find(c => c.eventId === activeEventId);
+      const board = document.getElementById('board');
+      if (!cat) return;
+
+      const sorted = [...(cat.candidates || [])]
+        .map(c => ({ ...c, points: Number(c.points || 0) }))
+        .sort((a, b) => b.points - a.points);
+
+      const totalPoints = sorted.reduce((s, c) => s + c.points, 0);
+      const top1Points = sorted[0]?.points || 0;
+      const gap12 = sorted.length >= 2 ? sorted[0].points - sorted[1].points : 0;
+
+      document.getElementById('statTotal').textContent = fmt(totalPoints);
+      document.getElementById('statGap12').textContent = fmt(gap12);
+      document.getElementById('statCount').textContent = sorted.length;
+
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      const rows = sorted
+        .map((item, idx) => ({ item, rank: idx + 1, above: idx > 0 ? sorted[idx - 1] : null }))
+        .filter(({ item }) => {
+          if (showPinnedOnly && !pinnedIds.has(item.id)) return false;
+          if (keyword && !item.name.toLowerCase().includes(keyword)) return false;
+          return true;
+        });
+
+      if (rows.length === 0) {
+        board.innerHTML = `<div class="empty">Không tìm thấy nghệ sĩ phù hợp.</div>`;
+        return;
+      }
+
+      board.innerHTML = rows.map(({ item, rank, above }) => {
+        const isPinned = pinnedIds.has(item.id);
+        const justChanged = changedIds.has(item.id);
+        const tickDiff = lastDelta[item.id] || 0;
+        const sessionDiff = item.points - (startPoints[item.id] ?? item.points);
+
+        const rankClass = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
+        const pct = top1Points > 0 ? Math.max(1, (item.points / top1Points) * 100) : 0;
+        const gapAbove = above ? above.points - item.points : 0;
+        const gapTop1 = top1Points - item.points;
+
+        let gapHtml = 'Đang dẫn đầu';
+        if (rank === 2) {
+          gapHtml = `Cách #1: <span class="gap-up">-${fmt(gapTop1)}</span>`;
+        } else if (rank > 2) {
+          gapHtml = `Cách #${rank - 1}: <span class="gap-up">-${fmt(gapAbove)}</span> • Cách #1: -${fmt(gapTop1)}`;
+        }
+
+        const deltaBadge = tickDiff > 0
+          ? `<span class="delta">+${fmt(tickDiff)}</span>`
+          : (sessionDiff > 0 ? `<span class="delta">+${fmt(sessionDiff)}</span>` : '');
+
+        const avatarSrc = item.avatar ? encodeURI(item.avatar) : '';
+
+        return `
+          <div class="row ${rank === 1 ? 'top1-row' : ''} ${isPinned ? 'pinned' : ''} ${justChanged ? 'flash' : ''}">
+            <div class="rank ${rankClass}">#${rank}</div>
+            <img class="avatar" src="${avatarSrc}" alt="${escapeHtml(item.name)}" loading="lazy" onerror="this.style.visibility='hidden'" />
+            <div class="info">
+              <div class="name-line">
+                <span class="name">${escapeHtml(item.name)}</span>
+                <button class="pin-btn ${isPinned ? 'active' : ''}" onclick="togglePin('${item.id}')" title="Ghim theo dõi">
+                  ${isPinned ? '★' : '☆'}
+                </button>
+              </div>
+              <div class="bar-wrap"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+            </div>
+            <div class="score-col">
+              <div class="points">${fmt(item.points)}${deltaBadge}</div>
+              <div class="gaps">${gapHtml}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function fetchVotes() {
+      try {
+        const res = await fetch('/api/votes');
+        if (!res.ok) throw new Error('Mã lỗi ' + res.status);
+        const json = await res.json();
+
+        if (!json.data || !Array.isArray(json.data)) {
+          throw new Error('Không đọc được danh sách từ API');
+        }
+
+        categories = json.data;
+        if (!activeEventId && categories.length > 0) {
+          activeEventId = categories[0].eventId;
+        }
+
+        const changedIds = new Set();
+        categories.forEach(cat => {
+          (cat.candidates || []).forEach(c => {
+            const pts = Number(c.points || 0);
+            if (startPoints[c.id] === undefined) startPoints[c.id] = pts;
+            if (prevPoints[c.id] !== undefined) {
+              const diff = pts - prevPoints[c.id];
+              lastDelta[c.id] = diff > 0 ? diff : 0;
+              if (diff > 0) changedIds.add(c.id);
+            }
+            prevPoints[c.id] = pts;
+          });
+        });
+
+        document.getElementById('updated').textContent = new Date().toLocaleTimeString('vi-VN');
+        countdown = REFRESH_INTERVAL;
+        renderTabs();
+        renderBoard(changedIds);
+      } catch (err) {
+        document.getElementById('board').innerHTML = `
+          <div class="error-box">
+            <strong>Lỗi tải dữ liệu:</strong> ${escapeHtml(err.message)}<br/>
+            <small>Hãy kiểm tra chắc chắn bạn đã tạo file <code>api/votes.js</code> trên GitHub và deploy lại trên Vercel.</small>
+          </div>
+        `;
+      }
+    }
+
+    document.getElementById('searchInput').addEventListener('input', () => renderBoard());
+    document.getElementById('pinFilterBtn').addEventListener('click', () => {
+      showPinnedOnly = !showPinnedOnly;
+      updatePinButton();
+      renderBoard();
+    });
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      countdown = REFRESH_INTERVAL;
+      fetchVotes();
+    });
+
+    updatePinButton();
+    fetchVotes();
+
+    setInterval(() => {
+      countdown--;
+      if (countdown <= 0) {
+        fetchVotes();
+      } else {
+        document.getElementById('countdown').textContent = countdown;
+      }
+    }, 1000);
+  </script>
+</body>
+</html>
