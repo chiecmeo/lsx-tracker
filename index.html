@@ -54,6 +54,11 @@
       box-shadow: 0 0 8px var(--green);
       animation: pulse 1.5s infinite;
     }
+    .live-dot.paused {
+      background: var(--yellow);
+      box-shadow: none;
+      animation: none;
+    }
     @keyframes pulse {
       0%, 100% { opacity: 1; transform: scale(1); }
       50% { opacity: 0.4; transform: scale(0.85); }
@@ -67,8 +72,10 @@
       border-radius: 6px;
       cursor: pointer;
       font-size: 0.8rem;
+      min-width: 112px;
     }
-    .btn-refresh:hover { background: var(--card-hover); }
+    .btn-refresh:hover:not(:disabled) { background: var(--card-hover); }
+    .btn-refresh:disabled { opacity: 0.55; cursor: not-allowed; color: var(--muted); }
 
     /* Tabs */
     .tabs {
@@ -264,6 +271,14 @@
     }
     .error-box { color: var(--red); border-color: rgba(248, 113, 113, 0.4); }
 
+    footer {
+      text-align: center;
+      font-size: 0.76rem;
+      color: #64748b;
+      margin-top: 20px;
+      padding-bottom: 12px;
+    }
+
     @media (max-width: 540px) {
       .row { grid-template-columns: 32px 40px 1fr auto; gap: 8px; padding: 10px; }
       .avatar { width: 40px; height: 40px; }
@@ -279,8 +294,8 @@
     <header>
       <h1>LÀN SÓNG XANH 2026 • LIVE TRACKER</h1>
       <div class="status-bar">
-        <span><span class="live-dot"></span> Cập nhật: <strong id="updated">--:--:--</strong></span>
-        <span>• Làm mới sau <strong id="countdown">15</strong>s</span>
+        <span><span class="live-dot" id="liveDot"></span> Cập nhật: <strong id="updated">--:--:--</strong></span>
+        <span id="statusText">• Làm mới sau <strong id="countdown">60</strong>s</span>
         <button class="btn-refresh" id="refreshBtn">↻ Làm mới ngay</button>
       </div>
     </header>
@@ -310,10 +325,16 @@
     <div id="board" class="board">
       <div class="empty">Đang tải dữ liệu bình chọn...</div>
     </div>
+
+    <footer>
+      Số liệu tham khảo từ API công khai 1Vote • Tự tạm dừng khi ẩn tab. Đối chiếu kết quả chính thức tại lansongxanh.1vote.vn.
+    </footer>
   </div>
 
   <script>
-    const REFRESH_INTERVAL = 15; // giây
+    const REFRESH_INTERVAL = 60; // Tự động làm mới mỗi 60 giây
+    const MANUAL_COOLDOWN = 20;  // Chống bấm spam nút làm mới trong 20 giây
+
     const CATEGORY_NAMES = {
       'EVENT_WigVk': 'Nam Ca Sĩ / Rapper',
       'EVENT_jufqd': 'Nữ Ca Sĩ / Rapper'
@@ -321,11 +342,12 @@
 
     let categories = [];
     let activeEventId = null;
-    let prevPoints = {};      // Điểm ở lần cập nhật ngay trước đó
-    let startPoints = {};     // Điểm lúc mới mở trang
-    let lastDelta = {};       // Số điểm tăng ở lần gần nhất
+    let prevPoints = {};
+    let startPoints = {};
+    let lastDelta = {};
     let showPinnedOnly = false;
-    let countdown = REFRESH_INTERVAL;
+    let lastFetchAt = 0;
+    let isFetching = false;
 
     let pinnedIds = new Set(JSON.parse(localStorage.getItem('lsx_pinned') || '[]'));
 
@@ -373,6 +395,39 @@
     };
 
     window.togglePin = togglePin;
+
+    function updateStatusUI() {
+      const dot = document.getElementById('liveDot');
+      const statusText = document.getElementById('statusText');
+      const refreshBtn = document.getElementById('refreshBtn');
+
+      if (document.hidden) {
+        dot.classList.add('paused');
+        statusText.textContent = '• Tạm dừng (đang ẩn tab)';
+        return;
+      }
+
+      dot.classList.remove('paused');
+
+      const secsSince = lastFetchAt ? Math.floor((Date.now() - lastFetchAt) / 1000) : 0;
+      const remaining = Math.max(0, REFRESH_INTERVAL - secsSince);
+      const manualWait = Math.max(0, MANUAL_COOLDOWN - secsSince);
+
+      if (isFetching) {
+        statusText.textContent = '• Đang cập nhật...';
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Đang tải...';
+      } else {
+        statusText.innerHTML = `• Làm mới sau <strong id="countdown">${remaining}</strong>s`;
+        if (lastFetchAt && manualWait > 0) {
+          refreshBtn.disabled = true;
+          refreshBtn.textContent = `Chờ ${manualWait}s`;
+        } else {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = '↻ Làm mới ngay';
+        }
+      }
+    }
 
     function renderBoard(changedIds = new Set()) {
       const cat = categories.find(c => c.eventId === activeEventId);
@@ -453,6 +508,10 @@
     }
 
     async function fetchVotes() {
+      if (isFetching) return;
+      isFetching = true;
+      updateStatusUI();
+
       try {
         const res = await fetch('/api/votes');
         if (!res.ok) throw new Error('Mã lỗi ' + res.status);
@@ -482,16 +541,21 @@
         });
 
         document.getElementById('updated').textContent = new Date().toLocaleTimeString('vi-VN');
-        countdown = REFRESH_INTERVAL;
         renderTabs();
         renderBoard(changedIds);
       } catch (err) {
-        document.getElementById('board').innerHTML = `
-          <div class="error-box">
-            <strong>Lỗi tải dữ liệu:</strong> ${escapeHtml(err.message)}<br/>
-            <small>Hãy kiểm tra chắc chắn bạn đã tạo file <code>api/votes.js</code> trên GitHub và deploy lại trên Vercel.</small>
-          </div>
-        `;
+        if (categories.length === 0) {
+          document.getElementById('board').innerHTML = `
+            <div class="error-box">
+              <strong>Lỗi tải dữ liệu:</strong> ${escapeHtml(err.message)}<br/>
+              <small>Hệ thống sẽ tự thử lại sau ${REFRESH_INTERVAL} giây.</small>
+            </div>
+          `;
+        }
+      } finally {
+        isFetching = false;
+        lastFetchAt = Date.now();
+        updateStatusUI();
       }
     }
 
@@ -502,19 +566,33 @@
       renderBoard();
     });
     document.getElementById('refreshBtn').addEventListener('click', () => {
-      countdown = REFRESH_INTERVAL;
-      fetchVotes();
+      const secsSince = Math.floor((Date.now() - lastFetchAt) / 1000);
+      if (!isFetching && (!lastFetchAt || secsSince >= MANUAL_COOLDOWN)) {
+        fetchVotes();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && lastFetchAt) {
+        const secsSince = Math.floor((Date.now() - lastFetchAt) / 1000);
+        if (secsSince >= REFRESH_INTERVAL) {
+          fetchVotes();
+          return;
+        }
+      }
+      updateStatusUI();
     });
 
     updatePinButton();
     fetchVotes();
 
     setInterval(() => {
-      countdown--;
-      if (countdown <= 0) {
+      if (document.hidden || isFetching || !lastFetchAt) return;
+      const secsSince = Math.floor((Date.now() - lastFetchAt) / 1000);
+      if (secsSince >= REFRESH_INTERVAL) {
         fetchVotes();
       } else {
-        document.getElementById('countdown').textContent = countdown;
+        updateStatusUI();
       }
     }, 1000);
   </script>
